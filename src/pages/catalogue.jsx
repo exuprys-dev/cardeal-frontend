@@ -16,42 +16,68 @@ export default function Catalogue() {
         fuel_type: ''
     });
 
-    const fetchVehicles = () => {
-        const params = new URLSearchParams();
-        if (search) params.append('search', search);
-        if (filters.condition) params.append('condition', filters.condition);
-        if (filters.brand) params.append('brand', filters.brand);
-        if (filters.max_price) params.append('max_price', filters.max_price);
-        if (filters.fuel_type) params.append('fuel_type', filters.fuel_type);
-
-        api.get(`/vehicles?${params.toString()}`)
-            .then(response => {
-                if (response.data.success) {
-                    setVehicles(response.data.data.data || []);
-                    setTotalCount(response.data.data.total || 0);
-                }
-                setLoading(false);
-            })
-            .catch(error => {
-                console.error(error);
-                setLoading(false);
-            });
-    };
+    // Pagination
+    const [currentPage, setCurrentPage] = useState(1);
+    const [lastPage, setLastPage] = useState(1);
+    // Incrémenté à chaque soumission du formulaire pour forcer un nouveau
+    // fetch même quand on est déjà en page 1 (setCurrentPage(1) ne
+    // déclencherait pas l'effet si la page était déjà à 1).
+    const [filtersVersion, setFiltersVersion] = useState(0);
 
     useEffect(() => {
-        fetchVehicles();
-    }, []);
+        let ignore = false;
+
+        async function loadVehicles() {
+            setLoading(true);
+            try {
+                const params = new URLSearchParams();
+                if (search) params.append('search', search);
+                if (filters.condition) params.append('condition', filters.condition);
+                if (filters.brand) params.append('brand', filters.brand);
+                if (filters.max_price) params.append('max_price', filters.max_price);
+                if (filters.fuel_type) params.append('fuel_type', filters.fuel_type);
+                params.append('page', currentPage);
+
+                const response = await api.get(`/vehicles?${params.toString()}`);
+                if (ignore) return;
+
+                if (response.data.success) {
+                    const pagination = response.data.data;
+                    setVehicles(pagination?.data ?? []);
+                    setTotalCount(pagination?.total ?? 0);
+                    setLastPage(pagination?.last_page ?? 1);
+                }
+            } catch (err) {
+                if (!ignore) console.error(err);
+            } finally {
+                if (!ignore) setLoading(false);
+            }
+        }
+
+        loadVehicles();
+
+        return () => {
+            ignore = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentPage, filtersVersion]);
 
     const handleFilterChange = (e) => {
         const { name, value } = e.target;
         setFilters(prev => ({ ...prev, [name]: value }));
     };
 
-
     const handleSearchSubmit = (e) => {
         e.preventDefault();
-        setLoading(true);
-        fetchVehicles();
+        // On revient toujours en page 1 lors d'une nouvelle recherche/filtre,
+        // et on force le refetch via filtersVersion (utile si on était déjà page 1).
+        setCurrentPage(1);
+        setFiltersVersion(v => v + 1);
+    };
+
+    const goToPage = (page) => {
+        if (page < 1 || page > lastPage || page === currentPage) return;
+        setCurrentPage(page);
     };
 
     return (
@@ -125,11 +151,54 @@ export default function Catalogue() {
                         <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {vehicles.map(car => (
-                            <CarCard key={car.id} car={car} />
-                        ))}
-                    </div>
+                    <>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {vehicles.map(car => (
+                                <CarCard key={car.id} car={car} />
+                            ))}
+                        </div>
+
+                        {/* Pagination */}
+                        {lastPage > 1 && (
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-8 pt-6 border-t border-gray-800">
+                                <p className="text-[11px] text-gray-500">
+                                    Page {currentPage} sur {lastPage}
+                                </p>
+
+                                <div className="flex items-center gap-1.5">
+                                    <button
+                                        onClick={() => goToPage(currentPage - 1)}
+                                        disabled={currentPage === 1}
+                                        className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-800 text-gray-300 hover:bg-white/5 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                        Précédent
+                                    </button>
+
+                                    {Array.from({ length: lastPage }, (_, i) => i + 1).map(page => (
+                                        <button
+                                            key={page}
+                                            onClick={() => goToPage(page)}
+                                            className={`h-8 w-8 text-xs font-bold rounded-lg transition cursor-pointer ${
+                                                page === currentPage
+                                                    ? 'bg-blue-600 text-white'
+                                                    : 'text-gray-400 border border-gray-800 hover:bg-white/5'
+                                            }`}
+                                        >
+                                            {page}
+                                        </button>
+                                    ))}
+
+                                    <button
+                                        onClick={() => goToPage(currentPage + 1)}
+                                        disabled={currentPage === lastPage}
+                                        className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-800 text-gray-300 hover:bg-white/5 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                        Suivant
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </>
                 )}
             </div>
         </div>

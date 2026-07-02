@@ -14,6 +14,9 @@ export default function VehicleDetail() {
     // États pour la boîte de dialogue (Modal d'essai)
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
+    const [testDriveFirstName, setTestDriveFirstName] = useState('');
+    const [testDriveLastName, setTestDriveLastName] = useState('');
+    const [testDriveEmail, setTestDriveEmail] = useState('');
     const [testDrivePhone, setTestDrivePhone] = useState('');
     const [testDriveDate, setTestDriveDate] = useState('');
     const [submittingTest, setSubmittingTest] = useState(false);
@@ -41,7 +44,7 @@ export default function VehicleDetail() {
     const handleSendMessage = () => {
         navigate('/contact', {
             state: {
-                prefilledMessage: `Bonjour, je suis intéressé par le véhicule ${car.brand} ${car.model}...`,
+                prefilledMessage: `Bonjour, je suis intéressé par le véhicule ${car.brand} ${car.model} de ${car.year}, couleur ${car.color}, kilometrage ${car.mileage} km. Pourriez-vous me fournir plus d'informations et les disponibilités pour un essai ?`,
                 vehicleId: car.id
             }
         });
@@ -54,6 +57,9 @@ export default function VehicleDetail() {
 
         api.post('/test-drive', {
             vehicle_id: car.id,
+            first_name: testDriveFirstName,
+            last_name: testDriveLastName,
+            email: testDriveEmail,
             requested_date: testDriveDate,
             phone: testDrivePhone
         })
@@ -61,6 +67,9 @@ export default function VehicleDetail() {
                 if (response.data.success || response.status === 200 || response.status === 201) {
                     setIsSubmitted(true);
                     // Reset des champs après succès
+                    setTestDriveFirstName('');
+                    setTestDriveLastName('');
+                    setTestDriveEmail('');
                     setTestDriveDate('');
                     setTestDrivePhone('');
                 }
@@ -226,6 +235,39 @@ export default function VehicleDetail() {
                                 </div>
 
                                 <div className="space-y-3 pt-2">
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Prénom</label>
+                                        <input 
+                                            required
+                                            type="text"
+                                            placeholder="John"
+                                            value={testDriveFirstName}
+                                            onChange={(e) => setTestDriveFirstName(e.target.value)}
+                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Nom</label>
+                                        <input 
+                                            required
+                                            type="text"
+                                            placeholder="Doe"
+                                            value={testDriveLastName}
+                                            onChange={(e) => setTestDriveLastName(e.target.value)}
+                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Email</label>
+                                        <input 
+                                            required 
+                                            type="email"
+                                            placeholder="joe@ex.com"
+                                            value={testDriveEmail}
+                                            onChange={(e) => setTestDriveEmail(e.target.value)}
+                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
+                                        />
+                                    </div>
                                     <div>
                                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Date souhaitée</label>
                                         <input 
