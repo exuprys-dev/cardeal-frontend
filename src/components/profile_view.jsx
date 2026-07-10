@@ -5,6 +5,7 @@ import { KeyRound, Shield, User, Loader2, CheckCircle2, AlertCircle } from 'luci
 export default function ProfileView() {
     const userName = localStorage.getItem('user_name') || 'Utilisateur';
     const userRole = localStorage.getItem('user_role') || 'agent';
+    const userId = localStorage.getItem('user_id');
 
     // États du formulaire de changement de mot de passe
     const [currentPassword, setCurrentPassword] = useState('');
@@ -35,7 +36,7 @@ export default function ProfileView() {
         }
 
         // Appel API vers ton contrôleur de profil Laravel
-        api.put('/users/change-password', {
+        api.put(`/users/${userId}/change-password`, {
             current_password: currentPassword,
             new_password: newPassword,
             new_password_confirmation: confirmPassword

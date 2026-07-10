@@ -21,6 +21,7 @@ export default function Login() {
                     localStorage.setItem('token', response.data.token);
                     localStorage.setItem('user_role', response.data.user.role); // 'admin' ou 'agent'
                     localStorage.setItem('user_name', response.data.user.name);
+                    localStorage.setItem('user_id', response.data.user.id);
 
                     api.defaults.headers.common['Authorization'] = `Bearer ${response.data.token}`;
 

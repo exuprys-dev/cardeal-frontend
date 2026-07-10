@@ -5,7 +5,7 @@ import { Calendar, Clock, Phone, Car, CheckCircle, AlertCircle, Loader2, DollarS
 export default function AppointmentsView() {
     const [appointments, setAppointments] = useState([]);
     const [loading, setLoading] = useState(true);
-    
+
     // États pour la modale de confirmation d'heure
     const [selectedRdv, setSelectedRdv] = useState(null);
     const [rdvTime, setRdvTime] = useState('10:00');
@@ -28,63 +28,90 @@ export default function AppointmentsView() {
         setRdvTime(rdv.requested_time || '10:00'); // Heure existante ou valeur par défaut
     };
 
-    // 2. Enregistre l'heure choisie et passe le statut à "Confirmé" en BDD
+    // 2. Enregistre l'heure choisie et passe le statut à "Approuvée" en BDD
     const saveConfirmation = () => {
         const id = selectedRdv.id;
-        api.put(`/dashboard/appointments/${id}`, { 
-            status: 'Approuvée', 
-            requested_time: rdvTime 
+        api.put(`/dashboard/appointments/${id}`, {
+            status: 'Approuvée',
+            requested_time: rdvTime
         })
         .then(() => {
-            setAppointments(prev => prev.map(item => 
+            setAppointments(prev => prev.map(item =>
                 item.id === id ? { ...item, status: 'Approuvée', requested_time: rdvTime } : item
             ));
             setSelectedRdv(null);
             alert("Rendez-vous confirmé et heure planifiée !");
         })
-        .catch(err => console.error("Erreur lors de la confirmation du RDV :", err));
+        .catch(err => {
+            console.error("Erreur lors de la confirmation du RDV :", err);
+            alert("Impossible de confirmer ce rendez-vous pour le moment.");
+        });
     };
 
-    // 3. Annuler un rendez-vous (Statut Annulé -> Disparaît de la liste)
+    // 3. Annuler un rendez-vous (Statut Annulée -> Disparaît de la liste)
     const handleCancel = (id) => {
         if (confirm("Annuler définitivement ce rendez-vous ?")) {
             api.put(`/dashboard/appointments/${id}`, { status: 'Annulée' })
                 .then(() => {
                     setAppointments(prev => prev.filter(item => item.id !== id));
                 })
-                .catch(err => console.error(err));
+                .catch(err => {
+                    console.error(err);
+                    alert("Impossible d'annuler ce rendez-vous pour le moment.");
+                });
         }
     };
 
     // 4. Clôturer le RDV (Vente conclue ou Non conclu)
-    const handleComplete = (rdv, isConcluant) => {
+    // ⚠️ Corrigé : les erreurs étaient auparavant seulement loguées en console
+    // (console.error), sans jamais prévenir l'utilisateur — d'où l'impression que
+    // le bouton "ne faisait rien". storeSale exige aussi un 'user_id' valide
+    // (required|exists:users,id) ; si cette clé n'est pas stockée en localStorage
+    // au moment du login, l'appel échoue systématiquement en 422, en silence.
+    const handleComplete = async (rdv, isConcluant) => {
         if (isConcluant) {
             const nomAcheteur = prompt(`Entrez le nom complet de l'acheteur :`);
             if (!nomAcheteur) return;
-            
+
             const prixVente = prompt(`Entrez le prix de vente final (FCFA) :`, "8500000");
             if (!prixVente) return;
 
-            api.post('/dashboard/sales', {
-                vehicle_id: rdv.vehicle_id,
-                buyer_name: nomAcheteur,
-                final_price: parseFloat(prixVente),
-                sale_date: new Date().toISOString().split('T')[0],
-                user_id: localStorage.getItem('user_id') // ID de l'agent qui enregistre la vente
-            })
-            .then(() => {
-                api.put(`/dashboard/appointments/${rdv.id}`, { status: 'Terminée' });
+            const userId = localStorage.getItem('user_id');
+            if (!userId) {
+                alert("Impossible d'enregistrer la vente : identifiant de l'agent introuvable. Reconnectez-vous et réessayez.");
+                return;
+            }
+
+            try {
+                await api.post('/dashboard/sales', {
+                    vehicle_id: rdv.vehicle_id,
+                    buyer_name: nomAcheteur,
+                    final_price: parseFloat(prixVente),
+                    sale_date: new Date().toISOString().split('T')[0],
+                    user_id: userId
+                });
+
+                await api.put(`/dashboard/appointments/${rdv.id}`, { status: 'Terminée' });
+
                 setAppointments(prev => prev.filter(item => item.id !== rdv.id));
                 alert(`Vente enregistrée ! Le véhicule passe en statut 'Vendu'.`);
-            })
-            .catch(err => console.error("Erreur d'enregistrement de la vente :", err));
+            } catch (err) {
+                console.error("Erreur d'enregistrement de la vente :", err);
+                const message = err.response?.data?.errors
+                    ? Object.values(err.response.data.errors)[0]?.[0]
+                    : "Une erreur est survenue lors de l'enregistrement de la vente.";
+                alert(message);
+            }
         } else {
             api.put(`/dashboard/appointments/${rdv.id}`, { status: 'Terminée' })
                 .then(() => {
                     setAppointments(prev => prev.filter(item => item.id !== rdv.id));
                     alert("Rendez-vous clôturé (Non conclu). Retiré des dossiers actifs.");
                 })
-                .catch(err => console.error(err));
+                .catch(err => {
+                    console.error(err);
+                    alert("Impossible de clôturer ce rendez-vous pour le moment.");
+                });
         }
     };
 
@@ -138,10 +165,12 @@ export default function AppointmentsView() {
                                         {/* Véhicule */}
                                         <td className="px-6 py-4 text-gray-300 font-medium">
                                             <div className="flex items-center gap-2">
-                                                <Car className="h-4 w-4 text-gray-500" /> 
+                                                <Car className="h-4 w-4 text-gray-500" />
                                                 <span className="truncate max-w-45">
                                                     {rdv.vehicle ? `${rdv.vehicle.brand} ${rdv.vehicle.model}` : `ID: ${rdv.vehicle_id}`}
                                                 </span>
+                                                <p>{rdv.vehicle ? `(${rdv.vehicle.year})` : ''}</p>
+                                                <p>{rdv.vehicle ? ` - ${rdv.vehicle.color}` : ''}</p>
                                             </div>
                                         </td>
 
@@ -152,7 +181,7 @@ export default function AppointmentsView() {
                                                     <Calendar className="h-3.5 w-3.5 text-gray-500" /> {rdv.requested_date}
                                                 </span>
                                                 <span className="text-gray-400 flex items-center gap-1.5">
-                                                    <Clock className="h-3.5 w-3.5 text-gray-500" /> 
+                                                    <Clock className="h-3.5 w-3.5 text-gray-500" />
                                                     {rdv.requested_time ? (
                                                         rdv.requested_time.substring(0, 5)
                                                     ) : (
@@ -164,7 +193,7 @@ export default function AppointmentsView() {
 
                                         {/* Statut */}
                                         <td className="px-6 py-4">
-                                            {rdv.status === 'Confirmé' ? (
+                                            {rdv.status === 'Approuvée' ? (
                                                 <span className="text-[11px] font-medium bg-emerald-950/50 border border-emerald-900 text-emerald-400 px-2.5 py-0.5 rounded-full flex items-center w-fit gap-1">
                                                     <CheckCircle className="h-3 w-3" /> Planifié
                                                 </span>
@@ -178,7 +207,7 @@ export default function AppointmentsView() {
                                         {/* Actions Contextuelles */}
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex justify-end gap-2">
-                                                {rdv.status !== 'Confirmé' ? (
+                                                {rdv.status !== 'Approuvée' ? (
                                                     <>
                                                         <button onClick={() => openConfirmationModal(rdv)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition cursor-pointer">
                                                             Confirmer l'heure
@@ -217,9 +246,9 @@ export default function AppointmentsView() {
                         </div>
                         <div className="space-y-1.5">
                             <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">Heure convenue</label>
-                            <input 
-                                type="time" 
-                                value={rdvTime} 
+                            <input
+                                type="time"
+                                value={rdvTime}
                                 onChange={(e) => setRdvTime(e.target.value)}
                                 className="w-full bg-[#2a2a2a] border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
                             />

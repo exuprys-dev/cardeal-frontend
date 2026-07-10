@@ -17,6 +17,7 @@ import RequestsView from '../components/requests_view';
 import VehiclesView from '../components/cars_view';
 import SalesView from '../components/sales_view';
 import UsersView from '../components/users_view';
+import ClientsView from '../components/clients_view';
 
 export default function Dashboard() {
     const [activeTab, setActiveTab] = useState('dashboard');
@@ -25,8 +26,15 @@ export default function Dashboard() {
     const userRole = localStorage.getItem('user_role') || 'agent';
     const userName = localStorage.getItem('user_name') || 'Utilisateur';
 
-    // Récupération des données globales pour le tableau de bord principal
+    // Récupération des données globales pour le tableau de bord principal.
+    // Dépendance sur [activeTab] (et non []) : Dashboard reste monté en
+    // permanence tant qu'on ne change pas de page (changer d'onglet ne fait
+    // qu'afficher/masquer les enfants). Sans ça, les stats et véhicules récents
+    // ne se rafraîchissaient qu'une seule fois au tout premier chargement,
+    // même après une vente conclue ou un changement ailleurs dans l'app.
     useEffect(() => {
+        if (activeTab !== 'dashboard') return;
+
         // 1. Charger les véhicules récents
         // Laravel paginate() renvoie souvent { data: { data: [...], current_page, total, ... } }
         // On normalise ici une bonne fois pour toutes pour ne pas avoir à gérer ça dans le JSX.
@@ -65,7 +73,7 @@ export default function Dashboard() {
             .catch(err => {
                 console.error("Erreur compteurs stats :", err);
             });
-    }, []);
+    }, [activeTab]);
 
     const handleLogout = () => {
         localStorage.clear();
@@ -136,6 +144,16 @@ export default function Dashboard() {
                             >
                                 <ShoppingBag className="h-4 w-4" />
                                 <span>Gestion des Ventes</span>
+                            </button>
+                        )}
+
+                        {userRole === 'admin' && (
+                            <button
+                                onClick={() => setActiveTab('clients')}
+                                className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition text-left cursor-pointer ${activeTab === 'clients' ? 'bg-white/10 text-white' : 'text-gray-300 hover:bg-white/5'}`}
+                            >
+                                <Users className="h-4 w-4" />
+                                <span>Gestion des Clients</span>
                             </button>
                         )}
 
@@ -273,6 +291,7 @@ export default function Dashboard() {
                 {activeTab === 'sales' && <SalesView />}
                 {activeTab === 'profile' && <ProfileView />}
                 {activeTab === 'users' && <UsersView />}
+                {activeTab === 'clients' && <ClientsView />}
             </div>
         </div>
     );

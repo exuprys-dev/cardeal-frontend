@@ -3,6 +3,29 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { Gauge, Fuel, Calendar, Settings, Paintbrush, DoorOpen, PhoneCall, MessageSquare, Loader2, CarFront, X, CheckCircle2 } from 'lucide-react';
 
+// Miniature avec repli sur l'icône placeholder si l'image ne charge pas
+// (chaque miniature gère son propre état d'erreur, indépendant de l'image principale).
+function ThumbnailImage({ src, alt }) {
+    const [error, setError] = useState(false);
+
+    if (error) {
+        return (
+            <div className="w-full h-full rounded flex items-center justify-center bg-gray-200 text-gray-400">
+                <CarFront className="w-5 h-5 opacity-40" />
+            </div>
+        );
+    }
+
+    return (
+        <img
+            src={src}
+            alt={alt}
+            className="w-full h-full object-cover rounded"
+            onError={() => setError(true)}
+        />
+    );
+}
+
 export default function VehicleDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -44,13 +67,17 @@ export default function VehicleDetail() {
     const handleSendMessage = () => {
         navigate('/contact', {
             state: {
-                prefilledMessage: `Bonjour, je suis intéressé par le véhicule ${car.brand} ${car.model} de ${car.year}, couleur ${car.color}, kilometrage ${car.mileage} km. Pourriez-vous me fournir plus d'informations et les disponibilités pour un essai ?`,
+                prefilledMessage: `Bonjour, je suis intéressé par le véhicule ${car.brand} ${car.model}...`,
                 vehicleId: car.id
             }
         });
     };
 
     // Action : Soumission de la demande de rendez-vous d'essai
+    // Le client réserve directement son créneau depuis la fiche véhicule, sans
+    // passer par le formulaire de contact classique. ContactController::storeTestDrive
+    // exige vehicle_id, first_name, last_name, email, phone et requested_date :
+    // on collecte donc tous ces champs dans le modal (et plus seulement date + téléphone).
     const handleTestDriveSubmit = (e) => {
         e.preventDefault();
         setSubmittingTest(true);
@@ -60,8 +87,8 @@ export default function VehicleDetail() {
             first_name: testDriveFirstName,
             last_name: testDriveLastName,
             email: testDriveEmail,
-            requested_date: testDriveDate,
-            phone: testDrivePhone
+            phone: testDrivePhone,
+            requested_date: testDriveDate
         })
             .then(response => {
                 if (response.data.success || response.status === 200 || response.status === 201) {
@@ -78,7 +105,15 @@ export default function VehicleDetail() {
             .catch(error => {
                 console.error("Erreur demande essai:", error);
                 setSubmittingTest(false);
-                alert("Une erreur est survenue lors de l'envoi de votre demande.");
+                // Affiche les erreurs de validation précises (422) si disponibles,
+                // plutôt qu'un message générique.
+                const validationErrors = error.response?.data?.errors;
+                if (validationErrors) {
+                    const firstError = Object.values(validationErrors)[0]?.[0];
+                    alert(firstError || "Une erreur est survenue lors de l'envoi de votre demande.");
+                } else {
+                    alert("Une erreur est survenue lors de l'envoi de votre demande.");
+                }
             });
     };
 
@@ -133,9 +168,7 @@ export default function VehicleDetail() {
                                         onClick={() => { setActiveImage(fullUrl); setImageError(false); }}
                                         className={`w-20 h-16 rounded-lg bg-[#eef2f7] overflow-hidden p-1 border-2 transition ${activeImage === fullUrl ? 'border-blue-500' : 'border-transparent'}`}
                                     >
-                                        <div className="w-full h-full rounded flex items-center justify-center bg-gray-200 text-gray-400">
-                                            <CarFront className="w-5 h-5 opacity-40" />
-                                        </div>
+                                        <ThumbnailImage src={fullUrl} alt={`${car.model} - photo ${idx + 1}`} />
                                     </button>
                                 );
                             })
@@ -219,7 +252,7 @@ export default function VehicleDetail() {
             {/* BOÎTE DE DIALOGUE (MODAL) : DEMANDE D'ESSAI */}
             {isModalOpen && (
                 <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-[#1e1e1e] border border-gray-800 w-full max-w-md rounded-2xl p-6 relative shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                    <div className="bg-[#1e1e1e] border border-gray-800 w-full max-w-md rounded-2xl p-6 relative shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
                         <button
                             onClick={() => setIsModalOpen(false)}
                             className="absolute right-4 top-4 text-gray-500 hover:text-white transition cursor-pointer"
@@ -235,47 +268,39 @@ export default function VehicleDetail() {
                                 </div>
 
                                 <div className="space-y-3 pt-2">
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Prénom</label>
-                                        <input 
-                                            required
-                                            type="text"
-                                            placeholder="John"
-                                            value={testDriveFirstName}
-                                            onChange={(e) => setTestDriveFirstName(e.target.value)}
-                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Nom</label>
-                                        <input 
-                                            required
-                                            type="text"
-                                            placeholder="Doe"
-                                            value={testDriveLastName}
-                                            onChange={(e) => setTestDriveLastName(e.target.value)}
-                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
-                                        />
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Prénom</label>
+                                            <input
+                                                required
+                                                type="text"
+                                                placeholder="Prénom"
+                                                value={testDriveFirstName}
+                                                onChange={(e) => setTestDriveFirstName(e.target.value)}
+                                                className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Nom</label>
+                                            <input
+                                                required
+                                                type="text"
+                                                placeholder="Nom"
+                                                value={testDriveLastName}
+                                                onChange={(e) => setTestDriveLastName(e.target.value)}
+                                                className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                                            />
+                                        </div>
                                     </div>
                                     <div>
                                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Email</label>
-                                        <input 
-                                            required 
+                                        <input
+                                            required
                                             type="email"
-                                            placeholder="joe@ex.com"
+                                            placeholder="vous@exemple.com"
                                             value={testDriveEmail}
                                             onChange={(e) => setTestDriveEmail(e.target.value)}
-                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Date souhaitée</label>
-                                        <input 
-                                            required 
-                                            type="date" 
-                                            value={testDriveDate}
-                                            onChange={(e) => setTestDriveDate(e.target.value)}
-                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
+                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
                                         />
                                     </div>
                                     <div>
@@ -286,6 +311,16 @@ export default function VehicleDetail() {
                                             placeholder="Ex: +229 .." 
                                             value={testDrivePhone}
                                             onChange={(e) => setTestDrivePhone(e.target.value)}
+                                            className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Date souhaitée</label>
+                                        <input 
+                                            required 
+                                            type="date" 
+                                            value={testDriveDate}
+                                            onChange={(e) => setTestDriveDate(e.target.value)}
                                             className="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-blue-500" 
                                         />
                                     </div>

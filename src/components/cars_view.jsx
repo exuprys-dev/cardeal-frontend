@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import api from '../services/api';
 import {
-    PlusCircle, Edit, Trash2, Eye, Loader2, User,
+    PlusCircle, Edit, Trash2, Loader2, User,
     Gauge, Compass, Fuel, ShieldAlert, Users, Layers, Paintbrush
 } from 'lucide-react';
+import AddVehicleModal from './addcar';
+import EditVehicleModal from './editcar';
 
 export default function VehiclesView() {
     const [vehicles, setVehicles] = useState([]);
@@ -12,6 +14,10 @@ export default function VehiclesView() {
     const [lastPage, setLastPage] = useState(1);
     const [total, setTotal] = useState(0);
     const userRole = localStorage.getItem('user_role') || 'agent';
+    const [isAddOpen, setIsAddOpen] = useState(false);
+    const [isEditOpen, setIsEditOpen] = useState(false);
+    const [editVehicleId, setEditVehicleId] = useState(null);
+
 
     useEffect(() => {
         let ignore = false;
@@ -54,6 +60,15 @@ export default function VehiclesView() {
         setCurrentPage(page);
     };
 
+    const handleAddNewVehicle = () => {
+        setIsAddOpen(true);
+    };
+
+    const handleEditVehicle = (id) => {
+        setEditVehicleId(id);
+        setIsEditOpen(true);
+    };
+
     const handleDelete = (id) => {
         if (confirm("Êtes-vous sûr de vouloir supprimer ce véhicule du catalogue ?")) {
             api.delete(`/dashboard/vehicles/${id}`)
@@ -93,7 +108,9 @@ export default function VehiclesView() {
                 </div>
 
                 <div className="flex shrink-0 items-center">
-                    <button className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-blue-600/10">
+                    <button className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-blue-600/10"
+                        onClick={() => handleAddNewVehicle()}
+                    >
                         <PlusCircle className="h-4 w-4" />
                         <span>Ajouter un véhicule</span>
                     </button>
@@ -190,12 +207,15 @@ export default function VehiclesView() {
 
                             {/* Actions de bas de carte */}
                             <div className="bg-[#151515] px-5 py-3 border-t border-gray-800/60 flex justify-between items-center gap-2">
-                                <button className="text-xs text-gray-400 hover:text-white transition flex items-center gap-1 cursor-pointer">
+                                {/* <button className="text-xs text-gray-400 hover:text-white transition flex items-center gap-1 cursor-pointer">
                                     <Eye className="h-3.5 w-3.5" /> Voir l'annonce
-                                </button>
+                                </button> */}
 
                                 <div className="flex items-center gap-1.5">
-                                    <button className="p-2 bg-[#222] hover:bg-gray-800 rounded-lg text-gray-400 hover:text-blue-400 transition cursor-pointer border border-gray-800">
+                                    <button className="p-2 bg-[#222] hover:bg-gray-800 rounded-lg text-gray-400 hover:text-blue-400 transition cursor-pointer border border-gray-800"
+                                        onClick={() => handleEditVehicle(vehicle.id)}
+                                        title="Modifier"
+                                    >
                                         <Edit className="h-3.5 w-3.5" />
                                     </button>
                                     <button
@@ -252,6 +272,29 @@ export default function VehiclesView() {
                     </div>
                 </div>
             )}
+            {/* Modal d'ajout de véhicule */}
+            {isAddOpen && (
+                <AddVehicleModal
+                    isOpen={isAddOpen}
+                    onClose={() => setIsAddOpen(false)}
+                    onVehicleAdded={(newVehicle) => {
+                        setVehicles(prev => [newVehicle, ...prev]);
+                        setTotal(prev => prev + 1);
+                    }}
+                />
+            )}
+            {/* Modal de modification de véhicule */}
+            {isEditOpen && (
+                <EditVehicleModal
+                    isOpen={isEditOpen}
+                    onClose={() => setIsEditOpen(false)}
+                    vehicle={editVehicleId ? vehicles.find(v => v.id === editVehicleId) : null}
+                    onVehicleUpdated={(updatedVehicle) => {
+                        setVehicles(prev => prev.map(v => v.id === updatedVehicle.id ? updatedVehicle : v));
+                    }}
+                />
+            )}
+
         </div>
     );
 }

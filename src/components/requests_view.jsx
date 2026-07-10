@@ -32,7 +32,20 @@ export default function RequestsView() {
     const handleConvertToAppointment = (req) => {
         const clientName = req.first_name + ' ' + req.last_name;
         const dateRdv = prompt(`Fixer une date de rendez-vous pour ${clientName} (Format: AAAA-MM-JJ) :`, "2026-07-05");
-        
+        if (!dateRdv) return;
+        const isValidDate = /^\d{4}-\d{2}-\d{2}$/.test(dateRdv);
+        if (!isValidDate) {
+            alert("Format de date invalide. Veuillez utiliser AAAA-MM-JJ.");
+            return;
+        }
+        const heureRdv = prompt(`Fixer une heure pour le rendez-vous (Format: HH:MM) :`, "14:30");
+        if (!heureRdv) return;
+        const isValidTime = /^\d{2}:\d{2}$/.test(heureRdv);
+        if (!isValidTime) {
+            alert("Format d'heure invalide. Veuillez utiliser HH:MM.");
+            return;
+        }
+
         if (dateRdv) {
             api.post('/test-drives', {
                 vehicle_id: req.vehicle_id,
@@ -40,15 +53,16 @@ export default function RequestsView() {
                 last_name: req.last_name,
                 email: req.email,
                 requested_date: dateRdv,
+                requested_time: heureRdv,
                 phone: req.phone,
                 status: 'En attente'
             })
-            .then(() => {
-                // Une fois le RDV créé, on passe automatiquement la demande d'origine à "lue"
-                handleMarkAsRead(req.id);
-                alert(`Rendez-vous enregistré avec succès !`);
-            })
-            .catch(err => console.error("Erreur lors de la création du RDV :", err));
+                .then(() => {
+                    // Une fois le RDV créé, on passe automatiquement la demande d'origine à "lue"
+                    handleMarkAsRead(req.id);
+                    alert(`Rendez-vous enregistré avec succès !`);
+                })
+                .catch(err => console.error("Erreur lors de la création du RDV :", err));
         }
     };
 
@@ -73,13 +87,13 @@ export default function RequestsView() {
                 ) : (
                     requests.map(req => {
                         const fullName = `${req.first_name} ${req.last_name}`;
-                        const vehicleTitle = req.vehicle ? `${req.vehicle.brand} ${req.vehicle.model}` : req.vehicle_id;
-                        
+                        const vehicleTitle = req.vehicle ? `${req.vehicle.brand} ${req.vehicle.model} ${req.vehicle.year}` : req.vehicle_id;
+
                         const whatsappMessage = encodeURIComponent(
                             `Bonjour ${fullName}, c'est l'agent commercial. J'ai bien reçu votre demande concernant la voiture ${req.vehicle?.title || ''}.`
                         );
-
                         return (
+
                             <div key={req.id} className="bg-[#1e1e1e] border border-gray-800 rounded-xl p-5 space-y-4 hover:border-gray-700 transition">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-800 pb-3">
                                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -122,13 +136,16 @@ export default function RequestsView() {
                                 </div>
 
                                 <div className="flex justify-end gap-2 pt-1">
-                                    <button
-                                        onClick={() => handleConvertToAppointment(req)}
-                                        className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-3 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                        <CalendarPlus className="h-3.5 w-3.5" />
-                                        <span>Planifier un essai</span>
-                                    </button>
+                                    {/* afficher le bouton "Planifier un essai" uniquement si la demande est liée à un véhicule (vehicle_id non null) */}
+                                    {req.vehicle_id && (
+                                        <button
+                                            onClick={() => handleConvertToAppointment(req)}
+                                            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-3 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                                        >
+                                            <CalendarPlus className="h-3.5 w-3.5" />
+                                            <span>Planifier un essai</span>
+                                        </button>
+                                    )}
 
                                     <button
                                         onClick={() => handleMarkAsRead(req.id)}
